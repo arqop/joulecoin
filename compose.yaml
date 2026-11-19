@@ -1,0 +1,47 @@
+services:
+  coind:
+    # Builds the local checkout, including node fixes.
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        MAKE_JOBS: "${MAKE_JOBS:-2}"
+    restart: unless-stopped
+
+    environment:
+      JOULECOIN_DATA_DIR: "/home/joulecoin/.joulecoin"
+      JOULECOIN_CONF: "/home/joulecoin/.joulecoin/joulecoin.conf"
+
+      JOULECOIN_RPC_USER: "${JOULECOIN_RPC_USER:-joulecoinrpc}"
+      JOULECOIN_RPC_PASSWORD: "${JOULECOIN_RPC_PASSWORD:-changeme}"
+
+      JOULECOIN_P2P_PORT: "${JOULECOIN_P2P_PORT:-26789}"
+      JOULECOIN_RPC_PORT: "${JOULECOIN_RPC_PORT:-8844}"
+
+      JOULECOIN_RPC_ALLOW_IP: "${JOULECOIN_RPC_ALLOW_IP:-172.16.0.0/12}"
+
+      JOULECOIN_MAXCONNECTIONS: "${JOULECOIN_MAXCONNECTIONS:-125}"
+      JOULECOIN_EXTRA_ARGS: "${JOULECOIN_EXTRA_ARGS:-}"
+
+    ports:
+      - "${JOULECOIN_P2P_PORT:-26789}:${JOULECOIN_P2P_PORT:-26789}"
+      # Intentionally commented out so RPC stays private to the compose network.
+      # Uncomment only if you really want host access:
+      # - "${JOULECOIN_RPC_PORT:-8844}:${JOULECOIN_RPC_PORT:-8844}"
+
+    expose:
+      - "${JOULECOIN_RPC_PORT:-8844}"
+
+    volumes:
+      - ./dot-joulecoin:/home/joulecoin/.joulecoin
+
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "joulecoin-cli -rpcconnect=127.0.0.1 -rpcport=$${JOULECOIN_RPC_PORT} -rpcuser=$${JOULECOIN_RPC_USER} -rpcpassword=$${JOULECOIN_RPC_PASSWORD} getblockchaininfo >/dev/null"
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 20
+      start_period: 120s

@@ -25,6 +25,32 @@ License
 Joulecoin Core is released under the terms of the MIT license. See [COPYING](COPYING) for more
 information or see http://opensource.org/licenses/MIT.
 
+Docker
+------
+
+Build and run the node from the local checkout with Docker Compose:
+
+```sh
+docker compose build coind
+docker compose up -d coind
+```
+
+Compose builds for the Docker host's architecture (`linux/amd64` or `linux/arm64`)
+and stores node data in `./dot-joulecoin`. Set `JOULECOIN_RPC_PASSWORD` before the
+first start to replace the default password. RPC is not published to the host.
+
+The [Docker image workflow](.github/workflows/docker.yml) publishes both
+architectures to GitHub Container Registry from `main`. Other builds upload
+the `joulecoin-image` OCI archive to the Actions run instead.
+
+```sh
+docker pull ghcr.io/arqop/joulecoin:latest
+```
+
+Use the `sha-<full-commit-sha>` tag to select a specific build. If the package
+is private, sign in to `ghcr.io` with an account that has package read access
+before pulling.
+
 Development process
 -------------------
 
