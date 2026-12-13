@@ -438,10 +438,9 @@ Value getblocktemplate(const Array& params, bool fHelp)
 
     if (lpval.type() != null_type)
     {
-        // Wait to respond until either the best block changes, OR a minute has passed and there are more transactions
+        // Bound the wait so disconnected clients cannot occupy RPC workers indefinitely.
         uint256 hashWatchedChain;
         boost::system_time checktxtime;
-        unsigned int nTransactionsUpdatedLastLP;
 
         if (lpval.type() == str_type)
         {
@@ -449,13 +448,11 @@ Value getblocktemplate(const Array& params, bool fHelp)
             std::string lpstr = lpval.get_str();
 
             hashWatchedChain.SetHex(lpstr.substr(0, 64));
-            nTransactionsUpdatedLastLP = atoi64(lpstr.substr(64));
         }
         else
         {
             // NOTE: Spec does not specify behaviour for non-string longpollid, but this makes testing easier
             hashWatchedChain = chainActive.Tip()->GetBlockHash();
-            nTransactionsUpdatedLastLP = nTransactionsUpdatedLast;
         }
 
         // Release the wallet and main lock while waiting
@@ -471,12 +468,7 @@ Value getblocktemplate(const Array& params, bool fHelp)
             while (chainActive.Tip()->GetBlockHash() == hashWatchedChain && IsRPCRunning())
             {
                 if (!cvBlockChange.timed_wait(lock, checktxtime))
-                {
-                    // Timeout: Check transactions for update
-                    if (mempool.GetTransactionsUpdated() != nTransactionsUpdatedLastLP)
-                        break;
-                    checktxtime += boost::posix_time::seconds(10);
-                }
+                    break;
             }
         }
         ENTER_CRITICAL_SECTION(cs_main);

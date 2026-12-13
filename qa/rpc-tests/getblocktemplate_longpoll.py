@@ -29,6 +29,7 @@ def check_array_result(object_array, to_match, expected):
     if num_matched == 0:
         raise AssertionError("No objects matched %s"%(str(to_match)))
 
+import socket
 import threading
 
 class LongpollThread(threading.Thread):
@@ -42,7 +43,7 @@ class LongpollThread(threading.Thread):
         self.node = AuthServiceProxy(node.url, timeout=600)
 
     def run(self):
-        self.node.getblocktemplate({'longpollid':self.longpollid})
+        self.result = self.node.getblocktemplate({'longpollid':self.longpollid})
 
 class GetBlockTemplateLPTest(BitcoinTestFramework):
     '''
@@ -50,7 +51,7 @@ class GetBlockTemplateLPTest(BitcoinTestFramework):
     '''
 
     def run_test(self):
-        print "Warning: this test will take about 70 seconds in the best case. Be patient."
+        print "Warning: this test will take over three minutes. Be patient."
         self.nodes[0].setgenerate(True, 10)
         templat = self.nodes[0].getblocktemplate()
         longpollid = templat['longpollid']
@@ -83,9 +84,26 @@ class GetBlockTemplateLPTest(BitcoinTestFramework):
         thr.start()
         # generate a random transaction and submit it
         (txid, txhex, fee) = random_transaction(self.nodes, Decimal("1.1"), Decimal("0.0"), Decimal("0.001"), 20)
-        # after one minute, every 10 seconds the mempool is probed, so in 80 seconds it should have returned
+        # The longpoll returns within a minute, including for mempool updates.
         thr.join(60 + 20)
         assert(not thr.is_alive())
+
+        # A quiet chain must also release longpoll requests within a minute.
+        thr = LongpollThread(self.nodes[0])
+        thr.start()
+        thr.join(70)
+        assert(not thr.is_alive())
+        assert(thr.result['longpollid'] == thr.longpollid)
+
+        # Disconnected longpoll clients must not permanently exhaust the four RPC workers.
+        for i in range(4):
+            client = AuthServiceProxy(self.nodes[0].url, timeout=1)
+            try:
+                client.getblocktemplate({'longpollid': thr.longpollid})
+            except socket.timeout:
+                continue
+            raise AssertionError("quiet longpoll returned before client timeout")
+        AuthServiceProxy(self.nodes[0].url, timeout=70).getblockcount()
 
 if __name__ == '__main__':
     GetBlockTemplateLPTest().main()
